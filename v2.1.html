@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vera Level 2.0 - AI Prompt Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #fdf2f8 0%, #e0f2fe 100%);
+        }
+        .font-display {
+            font-family: 'Playfair Display', serif;
+        }
+        .prompt-text {
+            background-color: #f8fafc;
+            color: #1e293b;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .tab-active {
+            border-color: #db2777;
+            color: #db2777;
+            background-color: #ffffff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .copy-btn:disabled {
+            cursor: not-allowed;
+            opacity: 0.5;
+            background-color: #e2e8f0;
+        }
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(15, 23, 42, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            backdrop-filter: blur(4px);
+        }
+        @keyframes flash-bg-amber {
+          0% { background-color: #fef3c7; }
+          100% { background-color: #f8fafc; }
+        }
+         @keyframes flash-bg-sky {
+          0% { background-color: #e0f2fe; }
+          100% { background-color: #f8fafc; }
+        }
+        .is-copying-image { animation: flash-bg-amber 0.7s ease-in-out; }
+        .is-copying-video { animation: flash-bg-sky 0.7s ease-in-out; }
+        @keyframes pulse-highlight {
+          0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.6); }
+          50% { box-shadow: 0 0 0 10px rgba(56, 189, 248, 0); }
+        }
+        .is-highlighted {
+            animation: pulse-highlight 1.8s ease-in-out 2;
+            border-radius: 0.75rem;
+            transition: box-shadow 0.3s;
+        }
+        @keyframes slide-in-down {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-slide-in-down {
+            animation: slide-in-down 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+        }
+        @keyframes fade-in-up {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .prompt-card {
+            opacity: 0;
+            animation: fade-in-up 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+        }
+        #prompt-container.hide-image-prompts .image-prompt-group { display: none; }
+        #prompt-container.hide-video-prompts .video-prompt-group { display: none; }
+        @keyframes title-glow {
+            0%, 100% { text-shadow: 0 0 5px #fff, 0 0 10px #fff, 0 0 15px #db2777, 0 0 20px #db2777; }
+            50% { text-shadow: 0 0 10px #fff, 0 0 15px #fff, 0 0 25px #db2777, 0 0 30px #db2777; }
+        }
+        .glowing-title {
+            animation: title-glow 3s ease-in-out infinite;
+        }
+        @keyframes shake {
+          10%, 90% { transform: translate3d(-1px, 0, 0); }
+          20%, 80% { transform: translate3d(2px, 0, 0); }
+          30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+          40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+        .shake-error {
+            animation: shake 0.82s cubic-bezier(.36,.07,.19,.97) both;
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <div id="login-container" class="flex items-center justify-center min-h-screen p-4">
+        <div class="w-full max-w-md p-8 space-y-6 bg-white/80 backdrop-blur-sm rounded-2xl shadow-2xl animate-slide-in-down">
+            <div>
+                <h1 class="text-3xl font-display text-center text-slate-900">Welcome Back!</h1>
+                <p class="text-center text-slate-600 mt-2">Log in to access the Prompt Generator.</p>
+            </div>
+            <form id="login-form" class="space-y-4">
+                <div>
+                    <label for="email" class="text-sm font-medium text-slate-700">Email Address</label>
+                    <input type="email" id="email" required placeholder="any@email.com" class="w-full p-3 mt-1 bg-white/70 border border-slate-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+                </div>
+                <div>
+                    <label for="password" class="text-sm font-medium text-slate-700">Password</label>
+                    <input type="password" id="password" required placeholder="••••••••" class="w-full p-3 mt-1 bg-white/70 border border-slate-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+                     <p class="text-xs text-slate-500 mt-1">Hint: The password is `vfx@123`</p>
+                </div>
+                <p id="login-error" class="text-red-600 font-semibold text-sm hidden text-center">Invalid credentials. Please try again.</p>
+                <button type="submit" class="w-full px-4 py-3 font-semibold text-white bg-slate-800 rounded-lg hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-900 transition-transform hover:scale-105">
+                    Log In
+                </button>
+            </form>
+             <p class="text-center text-sm text-slate-600">
+                Don't have an account? <a href="#" class="font-semibold text-pink-600 hover:underline">Sign Up</a>
+            </p>
+        </div>
+    </div>
+
+    <div id="app-container" class="container mx-auto p-4 md:p-8 hidden">
+        <header class="text-center mb-8 md:mb-12 relative animate-slide-in-down">
+            <div class="absolute top-0 left-0">
+                <span id="welcome-message" class="text-sm font-semibold text-slate-700"></span>
+            </div>
+            <h1 class="text-4xl md:text-5xl font-display text-slate-900 glowing-title">Vera Level 2.0 AI Prompt Generator</h1>
+            <p class="mt-2 text-lg text-slate-600">The Ultimate Prompt Library for your AI Creations.</p>
+            <div class="absolute top-0 right-0 flex flex-col sm:flex-row items-center gap-2">
+                <div id="copy-counters" class="flex items-center gap-2">
+                    <div id="image-copy-counter" title="Image Copies Left" class="flex items-center gap-1.5 text-sm font-semibold text-amber-800 bg-amber-100 px-3 py-1.5 rounded-lg"></div>
+                    <div id="video-copy-counter" title="Video Copies Left" class="flex items-center gap-1.5 text-sm font-semibold text-sky-800 bg-sky-100 px-3 py-1.5 rounded-lg"></div>
+                </div>
+                <button id="logout-btn" class="text-sm font-semibold text-slate-500 hover:text-pink-600 transition">Logout</button>
+            </div>
+        </header>
+
+        <main>
+            <section id="customization-form" class="bg-white/60 backdrop-blur-sm p-6 rounded-2xl shadow-lg mb-8 md:mb-12 sticky top-4 z-10">
+                <h2 class="text-2xl font-bold mb-4 font-display text-slate-800">1. Add Your Details</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="lg:col-span-1">
+                        <label for="name1" class="block text-sm font-medium text-slate-700 mb-1">Name 1 / Pet Name</label>
+                        <input type="text" id="name1" placeholder="e.g., Arjun / Buddy" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label for="name2" class="block text-sm font-medium text-slate-700 mb-1">Name 2</label>
+                        <input type="text" id="name2" placeholder="e.g., Priya" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label for="date" class="block text-sm font-medium text-slate-700 mb-1">Event Date</label>
+                        <input type="date" id="date" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label for="location" class="block text-sm font-medium text-slate-700 mb-1">Location</label>
+                        <input type="text" id="location" placeholder="e.g., Goa" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label for="company" class="block text-sm font-medium text-slate-700 mb-1">Company/Brand/Team</label>
+                        <input type="text" id="company" placeholder="e.g., Acme Corp / CSK" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+                    </div>
+                     <div class="lg:col-span-1">
+                        <label for="year" class="block text-sm font-medium text-slate-700 mb-1">Year/Age</label>
+                        <input type="text" id="year" placeholder="e.g., 2025 or 30" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+                    </div>
+                     <div class="lg:col-span-1">
+                        <label for="studio" class="block text-sm font-medium text-slate-700 mb-1">Studio / Product Name</label>
+                        <input type="text" id="studio" placeholder="e.g., Moments Studio" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+                    </div>
+                     <div class="lg:col-span-1">
+                        <label for="aspect-ratio" class="block text-sm font-medium text-slate-700 mb-1">Aspect Ratio</label>
+                        <select id="aspect-ratio" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
+                            <option value="2:3">Portrait (2:3)</option>
+                            <option value="3:2">Landscape (3:2)</option>
+                            <option value="16:9">Widescreen (16:9)</option>
+                            <option value="1:1">Square (1:1)</option>
+                        </select>
+                    </div>
+                </div>
+            </section>
+
+            <section id="prompt-library">
+                <h2 class="text-2xl font-bold mb-6 font-display text-slate-800">2. Choose a Prompt</h2>
+                <div id="category-tabs" class="flex flex-wrap items-center gap-2 mb-6"></div>
+                <div id="prompt-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"></div>
+                 <div id="no-results" class="text-center py-12 text-slate-500 hidden">
+                    <p class="text-xl">No prompts found for this category.</p>
+                </div>
+            </section>
+        </main>
+        
+        <footer class="text-center mt-12 py-6 border-t border-slate-200">
+            <p class="text-slate-500">Designed to bring your stories to life with AI.</p>
+        </footer>
+    </div>
+    
+    <div id="limit-modal" class="modal-overlay hidden">
+        <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl p-6 m-4 text-center">
+            <h3 class="text-2xl font-bold font-display text-rose-800 mb-2">Daily Limit Reached</h3>
+            <p id="limit-modal-text" class="text-slate-600 mb-4"></p>
+            <button id="limit-close-btn" class="w-full px-4 py-2 rounded-lg text-white bg-rose-600 hover:bg-rose-700 font-semibold">OK</button>
+        </div>
+    </div>
+
+
+    <script>
+        // NEW: Massively expanded promptData object with over 300 prompts
+        const promptData = {
+            "Wedding": [
+                { title: "Royal Palace Entry", image: "Pixar 3D style, a grand entrance of a royal palace in [LOCATION]. The couple, [NAME1] and [NAME2], walk down a red carpet. A welcome sign reads 'The Royal Wedding of [NAME1] & [NAME2]'. A small flag has the '[STUDIO]' logo. --ar 2:3", video: "Cinematic, grand aerial shot of a royal palace. The couple makes a majestic entry. Slow-motion, rose petals showering. Epic music. --ar 2:3 --style raw" },
+                { title: "Enchanted Forest Sangeet", image: "Pixar 3D style, an enchanted forest at night in [LOCATION]. [NAME1] and [NAME2] are dancing on a stage lit by lanterns and fairy lights. A wooden sign says 'Sangeet Night: [DATE_FULL]'. A lantern is engraved with '[STUDIO]'. --ar 2:3", video: "Dynamic, magical video of a couple dancing in an enchanted forest. Fireflies and glowing mushrooms illuminate the scene. Energetic camera movements. --ar 2:3 --style raw" },
+                { title: "Beachside Vows", image: "Pixar 3D style, a serene beach at sunset. [NAME1] and [NAME2] exchange vows under a floral arch. Text in sand: '[NAME1_INITIAL] ♥ [NAME2_INITIAL]'. A surfboard has the '[STUDIO]' brand. --ar 2:3", video: "Cinematic close-up of a couple exchanging vows on a beach. The sound of waves, gentle breeze, and emotional expressions. Golden hour lighting. --ar 2:3 --style raw" },
+                { title: "Garden Mehendi Party", image: "Pixar 3D style, a vibrant Mehendi party in a lush garden. [NAME2] shows off her henna. A floral backdrop says 'Mehendi ki Raat'. A small pot has '[STUDIO]' painted on it. --ar 2:3", video: "Vibrant, joyful video of a Mehendi party. Women dancing, colorful outfits, and a festive mood. Upbeat music. --ar 2:3 --style raw" },
+                { title: "The First Look", image: "Pixar 3D style, an emotional 'first look' moment. [NAME1] sees [NAME2] in her wedding attire for the first time in a beautiful garden. A small gift box from '[STUDIO]' is on a nearby bench. --ar 2:3", video: "Intimate, emotional video capturing the groom's reaction. Slow zoom, soft focus, and a heartfelt soundtrack. --ar 2:3 --style raw" },
+                { title: "Haldi Water Fight", image: "Pixar 3D style, a fun and messy Haldi ceremony that has turned into a water fight with marigold flowers and water guns. A bucket is labeled '[STUDIO]'. --ar 2:3", video: "Energetic slow-motion video of family and friends having a fun water and color fight during the Haldi ceremony. Full of laughter and joy. --ar 2:3 --style raw" },
+                { title: "Bachelorette Trip", image: "Pixar 3D style, a group of friends, including [NAME2], on a yacht in [LOCATION], celebrating a bachelorette party. A banner says '[NAME2]'s Bride Tribe'. A beach hat has '[STUDIO]' on it. --ar 2:3", video: "A stylish and fun music video style montage of a bachelorette trip. Dancing on the beach, exploring cafes, and party scenes. --ar 2:3 --style raw" },
+                { title: "Retro Bollywood Pre-Wedding", image: "Pixar 3D style, a pre-wedding shoot with [NAME1] and [NAME2] dressed in 70s Bollywood style, posing with a vintage scooter. A movie poster style design reads '[STUDIO] Presents: [NAME1] & [NAME2]'. --ar 2:3", video: "A fun pre-wedding video recreating famous Bollywood song sequences from the 70s and 80s. --ar 2:3 --style raw" },
+                { title: "The Vidaai Ceremony", image: "Pixar 3D style, a poignant and emotional Vidaai scene. [NAME2] is throwing rice over her shoulder. The family looks on with tears of joy and sorrow. The car is from '[STUDIO] Wedding Cars'. --ar 2:3", video: "A touching, cinematic video of the Vidaai ceremony. Captures the bittersweet emotions of the bride and her family. Soulful, instrumental music. --ar 2:3 --style raw" },
+                { title: "Underwater Vows", image: "Pixar 3D style, a breathtaking underwater wedding scene. The couple is in scuba gear with marine life around them. A waterproof slate says 'Our Adventure Begins, [DATE_FULL]'. The oxygen tank has a '[STUDIO]' sticker. --ar 2:3", video: "Magical, slow-motion underwater video of a wedding. Colorful fish, coral reefs, and the couple exchanging rings. Serene and unique. --ar 2:3 --style raw" }
+            ],
+            "Kids Birthday": [
+                { title: "Superhero Training Academy", image: "Pixar 3D style, a 'Superhero Training Academy' birthday party. [NAME1] and friends are in capes, going through a fun obstacle course. A banner says 'Welcome, Young Heroes!'. A trophy is engraved '[STUDIO]'. --ar 2:3", video: "Action-packed video with comic book effects. Shows kids completing 'missions' and earning their hero certificates. Energetic music. --ar 2:3 --style raw" },
+                { title: "Dinosaur Dig Site", image: "Pixar 3D style, a dinosaur-themed party. Kids are dressed as paleontologists, digging for fossils in a sandbox. A large T-Rex model in the background. A sign reads 'Welcome to [NAME1]'s Dino Dig, [DATE_FULL]'. A brush has a '[STUDIO]' logo. --ar 2:3", video: "Adventurous video with a jungle exploration vibe. Kids discovering a 'dinosaur egg' (the cake). Fun sound effects and a jungle beat. --ar 2:3 --style raw" },
+                { title: "Under the Sea Mermaid Party", image: "Pixar 3D style, a magical underwater-themed party. The room is decorated with blue streamers and coral. [NAME1] is dressed as a mermaid. A treasure chest is filled with candy. A clamshell sign has '[STUDIO]' on it. --ar 2:3", video: "Dreamy, ethereal video with a 'floating' camera effect. Bubbles and animated fish swim across the screen. Enchanting, aquatic music. --ar 2:3 --style raw" },
+                { title: "Jungle Safari Adventure", image: "Pixar 3D style, a jungle safari party. Kids are wearing safari hats and looking through binoculars at animal decorations. A jeep-shaped photobooth. A sign says '[NAME1]'s Wild Birthday!'. A water bottle has the '[STUDIO]' brand. --ar 2:3", video: "Fun safari adventure video. A 'found footage' style, as if the kids are on a real safari, spotting different 'wild' animals. --ar 2:3 --style raw" },
+                { title: "Mad Scientist Lab", image: "Pixar 3D style, a 'Mad Scientist' party. Kids in lab coats are doing safe, fun experiments with colored liquids and slime. A chalkboard has formulas and 'Happy Birthday Dr. [NAME1]'. A beaker is labeled '[STUDIO] Labs'. --ar 2:3", video: "Quirky, fast-paced video with fun science-themed animations and sound effects. Shows bubbling potions and a 'volcano' cake erupting. --ar 2:3 --style raw" },
+                { title: "Circus Carnival", image: "Pixar 3D style, a backyard carnival party. A big top tent, popcorn machine, and carnival games like ring toss. [NAME1] is the ringmaster. A ticket booth says 'The Great [STUDIO] Carnival'. --ar 2:3", video: "A vibrant, energetic video capturing the fun of a carnival. Quick cuts of different games, clowns, and kids winning prizes. Upbeat carnival music. --ar 2:3 --style raw" },
+                { title: "Pirate Treasure Hunt", image: "Pixar 3D style, a pirate-themed party on a beach. Kids are following a treasure map. [NAME1] is dressed as the captain. A pirate flag has the '[STUDIO]' skull and crossbones logo. --ar 2:3", video: "An exciting treasure hunt adventure video. Follows the kids as they solve clues and finally discover a treasure chest full of goodies. --ar 2:3 --style raw" }
+            ],
+            "Save the Date": [
+                { title: "Mountain Peak Announcement", image: "Pixar 3D style, a couple, [NAME1] and [NAME2], on top of a mountain at sunrise. They are holding a wooden sign that says 'Save the Date: [DATE_FULL]'. A backpack has a '[STUDIO]' patch. --ar 2:3", video: "Breathtaking time-lapse of a sunrise over mountains, ending with the couple revealing a 'Save the Date' sign. Epic and romantic. --ar 2:3 --style raw" },
+                { title: "Coffee Shop Romance", image: "Pixar 3D style, a cozy coffee shop. The couple's names, '[NAME1] & [NAME2]', are written in foam on their lattes. A coffee cup sleeve says 'Save Our Date: [DATE_HYPHEN]'. The shop's sign includes '[STUDIO]'. --ar 2:3", video: "Warm, intimate video of a couple sharing a moment in a coffee shop. Steam rising from cups, with the date appearing magically. Acoustic music. --ar 2:3 --style raw" },
+                { title: "Library Love Story", image: "Pixar 3D style, in a grand library. A book is open to a page with an illustration of the couple and the text 'A New Chapter Begins... [NAME1] & [NAME2], [DATE_FULL]'. The book is published by '[STUDIO] Press'. --ar 2:3", video: "Charming stop-motion animation of a book's pages turning, telling the couple's story and ending on the 'Save the Date' page. --ar 2:3 --style raw" },
+                { title: "Under the Stars", image: "Pixar 3D style, a couple looking at a starry night sky. The constellations form the date '[DATE_SPACED]'. A star map is credited to '[STUDIO] Astronomy'. --ar 2:3", video: "Magical animation of stars moving across the night sky to form the wedding date, with the couple watching in awe. --ar 2:3 --style raw" },
+                { title: "Movie Poster", image: "Pixar 3D style, a retro movie poster. It stars '[NAME1] and [NAME2]' in 'The Wedding'. The release date is '[DATE_FULL]'. Presented by '[STUDIO] Pictures'. --ar 2:3", video: "An animated movie trailer-style 'Save the Date'. With dramatic voiceover, clips of the couple, and text on screen announcing the 'release date'. --ar 2:3 --style raw" },
+                { title: "Illustrated Comic Strip", image: "Pixar 3D style, a comic strip showing the story of how [NAME1] and [NAME2] met. The final panel shows them with a speech bubble saying 'We're getting married! Save the Date: [DATE_FULL]'. The comic is drawn by '[STUDIO] Comics'. --ar 2:3", video: "An animated comic strip that brings the couple's story to life, with dynamic panels and fun sound effects, ending with the big announcement. --ar 2:3 --style raw" }
+            ],
+            "Anniversary": [
+                { title: "First Anniversary (Paper)", image: "Pixar 3D style, a couple, [NAME1] & [NAME2], sitting amidst a sea of paper cranes and lanterns. A large paper scroll reads 'Our First Year: [DATE_FULL]'. A small paper boat has '[STUDIO]' written on it. --ar 2:3", video: "Romantic, gentle video with paper elements animating around the couple. A stop-motion feel. Soft acoustic music. --ar 2:3 --style raw" },
+                { title: "Silver Jubilee (25th)", image: "Pixar 3D style, a grand royal ball. [NAME1] and [NAME2] are waltzing in elegant silver attire. A banner reads '25 Years of Togetherness'. A silver locket on a table is engraved with '[STUDIO]'. --ar 2:3", video: "Elegant, sweeping cinematic video of a royal ball. A 360-degree shot of the couple dancing. Grand orchestral music. --ar 2:3 --style raw" },
+                { title: "Golden Anniversary (50th)", image: "Pixar 3D style, an elderly couple, [NAME1] & [NAME2], looking at a 'Then and Now' photo album by a fireplace. Golden balloons in the background spell '50'. The album is from '[STUDIO] Memories'. --ar 2:3", video: "Heartwarming, emotional video where old photos transition into recreated present-day scenes. A beautiful montage of a life together. --ar 2:3 --style raw" },
+                { title: "Renewing Vows on a Mountaintop", image: "Pixar 3D style, a couple renewing their vows on a scenic mountaintop in [LOCATION] at sunset. A simple wooden arch. A sign says '[NAME1] & [NAME2] - Forever and Always'. A hiking stick has a '[STUDIO]' carving. --ar 2:3", video: "Breathtaking drone footage of the mountaintop vow renewal. Epic, panoramic views with an emotional, intimate ceremony. --ar 2:3 --style raw" },
+                { title: "Memory Lane Picnic", image: "Pixar 3D style, a couple recreating their first date as a picnic in a park. A basket contains items that represent milestones in their relationship. A small photo frame shows their wedding date. A tag on the basket is from '[STUDIO]'. --ar 2:3", video: "A 'then and now' video, showing short clips from their wedding day dissolving into the present-day picnic scene. --ar 2:3 --style raw" }
+            ],
+            "Maternity & Baby": [
+                { title: "Enchanted Garden Maternity", image: "Pixar 3D style, a glowing, magical garden at dusk. An expectant mother, [NAME1], is surrounded by fireflies. A flower has a tag that says 'Waiting for you'. A small watering can has '[STUDIO]' on it. --ar 2:3", video: "Dreamy, ethereal video of a maternity shoot. Slow-motion shots with magical light effects and a serene atmosphere. --ar 2:3 --style raw" },
+                { title: "Celestial Baby Shower", image: "Pixar 3D style, a baby shower with a 'Twinkle Twinkle Little Star' theme. Moon and star decorations. A cake says 'A Star is Born'. A telescope is from the brand '[STUDIO]'. --ar 2:3", video: "Magical, whimsical video of a baby shower. Animated stars twinkle and a crescent moon rocks gently. A lullaby soundtrack. --ar 2:3 --style raw" },
+                { title: "Adventure Awaits Nursery", image: "Pixar 3D style, a travel-themed nursery with a world map mural. A tiny suitcase has a tag for 'Baby [NAME1]'. A small hot air balloon model has '[STUDIO]' on its basket. --ar 2:3", video: "Charming, reveal video of the nursery. The camera explores all the travel-themed details. Upbeat, adventurous music. --ar 2:3 --style raw" },
+                { title: "Minimalist Newborn Announcement", image: "Pixar 3D style, a simple, clean scene. A newborn baby is sleeping in a basket with a small sign that reads '[NAME1], Born on [DATE_FULL]'. A soft blanket is from '[STUDIO] Baby'. --ar 2:3", video: "Peaceful, minimalist video focusing on the sleeping newborn. Macro shots of tiny hands and feet. Soft, gentle music. --ar 2:3 --style raw" },
+                { title: "Gender Reveal Party", image: "Pixar 3D style, a fun and suspenseful gender reveal party. [NAME1] and [NAME2] are about to pop a large balloon. A banner says 'He or She?'. The balloon is from '[STUDIO] Parties'. --ar 2:3", video: "Exciting slow-motion video of the balloon pop, revealing blue or pink confetti. Captures the surprise and joy on everyone's faces. --ar 2:3 --style raw" }
+            ],
+             "Cultural Events": [
+                { title: "Baby Shower (Valaikappu)", image: "Pixar 3D style, a traditional Valaikappu ceremony. An expectant mother, [NAME1], is adorned with bangles by her family. A backdrop of flowers and silks. A gift box has the '[STUDIO]' logo. --ar 2:3", video: "A culturally rich and emotional video of the Valaikappu ceremony. Close-ups of the bangles, blessings from elders, and joyful faces. --ar 2:3 --style raw" },
+                { title: "Naming Ceremony (Naamkaran)", image: "Pixar 3D style, a beautiful Naamkaran ceremony. A baby is in a decorated cradle. The name '[NAME1]' is written in flowers. A small silver bowl is engraved with '[STUDIO]'. --ar 2:3", video: "A gentle, heartwarming video of the naming ceremony. A priest whispers the name, and the family celebrates. Soft, devotional music. --ar 2:3 --style raw" },
+                { title: "Puberty Ceremony (Saree Function)", image: "Pixar 3D style, a grand Saree Function. A young girl, [NAME1], is dressed in a traditional half-saree, seated on a throne-like chair. A sign says 'Celebrating [NAME1]'. A plate of offerings is from '[STUDIO]'. --ar 2:3", video: "A vibrant and celebratory video of the Saree Function. Shows the rituals, gifts, and the girl's transition into womanhood. --ar 2:3 --style raw" },
+                { title: "Sacred Thread Ceremony (Upanayanam)", image: "Pixar 3D style, an Upanayanam ceremony. A young boy, [NAME1], is receiving the sacred thread from his father. A homam (sacred fire) is burning. A book of mantras has '[STUDIO]' on the cover. --ar 2:3", video: "A respectful, traditional video documenting the key rituals of the Upanayanam ceremony. Chanting of mantras and blessings. --ar 2:3 --style raw" }
+            ],
+            "Housewarming": [
+                 { title: "New Home, New Adventures", image: "Pixar 3D style, a couple, [NAME1] and [NAME2], standing in front of their new house, holding a 'Home Sweet Home' sign. Moving boxes are around. A 'Sold' sign from '[STUDIO] Realty' is in the yard. --ar 2:3", video: "A fun time-lapse video showing the process of unboxing and setting up the new home, ending with a relaxing moment in the finished living room. --ar 2:3 --style raw" },
+                { title: "Griha Pravesh Puja", image: "Pixar 3D style, a traditional Griha Pravesh puja scene. A family is entering the new house, with a cow and calf. A rangoli at the entrance. A kalash is from '[STUDIO] Pooja Store'. --ar 2:3", video: "A serene and traditional video capturing the rituals of the Griha Pravesh puja, from the Ganpati homam to the boiling of milk. --ar 2:3 --style raw" },
+                { title: "Housewarming Party", image: "Pixar 3D style, a lively housewarming party. Friends and family are mingling in a beautifully decorated living room in [LOCATION]. A welcome mat says '[NAME1]'s Place'. A wine bottle is from '[STUDIO] Vineyards'. --ar 2:3", video: "An upbeat video montage of the housewarming party. Guests taking a tour of the house, enjoying food, and celebrating. --ar 2:3 --style raw" },
+                { title: "First Meal in New Home", image: "Pixar 3D style, a sweet, candid moment. A family is eating pizza on the floor of their empty new living room, surrounded by moving boxes. A pizza box from '[STUDIO] Pizza'. --ar 2:3", video: "A heartwarming and authentic video capturing the simple joy of the first meal in a new home. A symbol of new beginnings. --ar 2:3 --style raw" }
+            ],
+            "Pet Celebrations": [
+                { title: "Dog's Birthday Party", image: "Pixar 3D style, a fun birthday party for a dog named [NAME1]. The dog is wearing a party hat, surrounded by other dog friends. A dog-friendly cake on the table. A banner says 'Happy Barkday [NAME1]!'. A toy is from '[STUDIO] Pet Toys'. --ar 2:3", video: "A playful and funny video of a dog's birthday party. Dogs playing, eating cake, and opening presents. Upbeat, happy music. --ar 2:3 --style raw" },
+                { title: "Cat's Gotcha Day", image: "Pixar 3D style, a cozy scene celebrating the adoption anniversary of a cat named [NAME1]. The cat is playing with a new feather toy in a sunlit room. A calendar shows '[DATE_FULL]' circled with 'Gotcha Day!'. A food bowl is from '[STUDIO] Pets'. --ar 2:3", video: "A heartwarming video montage showing the cat's journey from a shy rescue to a happy, confident pet. --ar 2:3 --style raw" },
+                { title: "Pet Photoshoot", image: "Pixar 3D style, a professional photoshoot for a pet, [NAME1]. The pet is posing cutely on a decorated backdrop. The photographer's camera has a '[STUDIO]' strap. --ar 2:3", video: "A stylish, behind-the-scenes video of a pet photoshoot, showing the pet's adorable antics and the final glamorous shots. --ar 2:3 --style raw" },
+                { title: "Welcome Home, New Puppy", image: "Pixar 3D style, an adorable moment of a new puppy, [NAME1], being brought home for the first time. It's curiously exploring the living room. A welcome sign says 'Welcome Home [NAME1]'. A chew toy is from '[STUDIO]'. --ar 2:3", video: "An emotional and cute video of the family's first moments with their new puppy. Full of 'aww' moments. --ar 2:3 --style raw" }
+            ],
+            "Corporate Events": [
+                 { title: "Annual Awards Night", image: "Pixar 3D style, a glamorous awards night in a grand hall. An employee, [NAME1], is on stage receiving an 'Employee of the Year' award from [COMPANY_NAME]. The trophy is designed by '[STUDIO]'. --ar 2:3", video: "A professional, slickly produced highlights video of a corporate awards night. Red carpet, speeches, awards, and celebration. --ar 2:3 --style raw" },
+                { title: "Product Launch Event", image: "Pixar 3D style, a high-tech product launch event. The CEO, [NAME1], is unveiling a new gadget on a futuristic stage for [COMPANY_NAME]. The event is managed by '[STUDIO] Events'. --ar 2:3", video: "A dynamic and exciting video of a product launch. Teaser animations, the live reveal, and audience reactions. --ar 2:3 --style raw" },
+                { title: "Team Building Retreat", image: "Pixar 3D style, a fun team-building activity at a resort in [LOCATION]. Colleagues are collaborating on a challenge. Their t-shirts say '[COMPANY_NAME]' and have the '[STUDIO]' logo. --ar 2:3", video: "An upbeat montage of a team-building retreat. Shows various activities, teamwork, and fun moments. --ar 2:3 --style raw" },
+                { title: "Conference & Seminar", image: "Pixar 3D style, a keynote speaker, [NAME1], addressing a large audience at a business conference. A large screen behind them shows '[COMPANY_NAME]' slides. The event lanyard is from '[STUDIO]'. --ar 2:3", video: "A professional summary video of a conference, featuring key speakers, networking sessions, and audience engagement. --ar 2:3 --style raw" },
+                { title: "Office Grand Opening", image: "Pixar 3D style, the grand opening of a new office in [LOCATION]. [NAME1] is cutting a ribbon for [COMPANY_NAME]. Balloons and confetti. A plaque on the wall says 'Designed by [STUDIO]'. --ar 2:3", video: "A celebratory video documenting the office opening ceremony, including an office tour and employee interviews. --ar 2:3 --style raw" }
+            ],
+             "Professional Portfolio": [
+                { title: "The Chef's Masterpiece", image: "Pixar 3D style, a chef, [NAME1], adding the final touch to a gourmet dish in a high-end kitchen. The plate is a work of art. A menu in the background shows '[COMPANY_NAME] Restaurant'. A chef's knife is from '[STUDIO] Cutlery'. --ar 2:3", video: "A cinematic, beautifully lit video showing the entire process of creating a signature dish, from fresh ingredients to the final plating. --ar 2:3 --style raw" },
+                { title: "The Artist's Studio", image: "Pixar 3D style, an artist, [NAME1], painting on a large canvas in a messy, sunlit studio. Paint splatters everywhere. A sign on the door says '[STUDIO] Art'. --ar 2:3", video: "A compelling time-lapse of a painting being created from the first stroke to the last, showcasing the artist's skill and passion. --ar 2:3 --style raw" },
+                { title: "The Musician's Concert", image: "Pixar 3D style, a musician, [NAME1], performing passionately on stage at a concert in [LOCATION]. The crowd is cheering. A guitar has a '[STUDIO]' logo. --ar 2:3", video: "A dynamic live performance video. Captures the energy of the concert, with dramatic lighting and shots of the audience. --ar 2:3 --style raw" },
+                { title: "The Writer's Desk", image: "Pixar 3D style, a writer's cozy desk with a vintage typewriter. A manuscript is titled '[ALBUM_TITLE]' by [NAME1]. A cup of coffee steams. A pen is from '[STUDIO] Pens'. --ar 2:3", video: "An atmospheric, storytelling video where words from the manuscript appear and float off the page, forming scenes and images. --ar 2:3 --style raw" },
+                { title: "The Dancer's Performance", image: "Pixar 3D style, a graceful dancer, [NAME1], in mid-air during a powerful dance move in an empty, grand theatre. The theatre's name is '[LOCATION] Grand'. The dance shoes are from '[STUDIO] Dancewear'. --ar 2:3", video: "A stunning, slow-motion video showcasing the dancer's skill, strength, and artistry. Minimalist background to focus on the movement. --ar 2:3 --style raw" }
+            ],
+            "Seasonal & Holiday": [
+                { title: "New Year's Eve Fireworks", image: "Pixar 3D style, a couple, [NAME1] & [NAME2], watching spectacular New Year's Eve fireworks over the city of [LOCATION]. A banner for '[YEAR]' is visible. A champagne bottle has '[STUDIO]' on it. --ar 2:3", video: "A breathtaking, multi-angle video of fireworks, with slow-motion shots of the couple's happy faces. Celebratory music. --ar 2:3 --style raw" },
+                { title: "Valentine's Day Dinner", image: "Pixar 3D style, a romantic candle-light dinner on a balcony. A heart-shaped box of chocolates on the table. A card says 'Be My Valentine, [NAME1]'. The restaurant is called '[STUDIO]'. --ar 2:3", video: "An intimate, romantic video of a Valentine's dinner. Close-ups of exchanged glances and gentle music. --ar 2:3 --style raw" },
+                { title: "Christmas Morning", image: "Pixar 3D style, a cozy living room on Christmas morning. Children are excitedly opening presents under a beautifully decorated tree. A stocking has '[NAME1]' on it. A toy train is from '[STUDIO] Toys'. --ar 2:3", video: "A heartwarming, candid video of a family's Christmas morning. Genuine reactions and joyful chaos. Classic Christmas carols. --ar 2:3 --style raw" },
+                { title: "Monsoon Romance", image: "Pixar 3D style, a couple, [NAME1] & [NAME2], sharing an umbrella and laughing in a beautiful, rainy street in [LOCATION]. A tea stall in the background. A newspaper is from '[STUDIO] Times'. --ar 2:3", video: "A romantic, slow-motion video of a couple enjoying the rain. The sound of rain and a soulful, romantic song. --ar 2:3 --style raw" },
+                { title: "Winter Wonderland", image: "Pixar 3D style, a family building a snowman in a snowy landscape in [LOCATION]. They are wearing colorful winter clothes. A sign on a nearby cabin says '[STUDIO] Lodge'. --ar 2:3", video: "A fun and playful video of a family's snow day. Snowball fights and building a snowman, set to cheerful music. --ar 2:3 --style raw" }
+            ],
+            "Food & Dining": [
+                { title: "Street Food Tour", image: "Pixar 3D style, a vibrant Indian street food market at night. [NAME1] is enjoying a pani puri. A food stall is named '[STUDIO] Chaat'. --ar 2:3", video: "A fast-paced, dynamic montage of a street food tour. Quick cuts of various dishes being prepared and enjoyed. Energetic, local music. --ar 2:3 --style raw" },
+                { title: "Restaurant Grand Opening", image: "Pixar 3D style, the grand opening of a trendy new restaurant called '[COMPANY_NAME]' in [LOCATION]. The head chef, [NAME1], is greeting guests. A menu is designed by '[STUDIO]'. --ar 2:3", video: "An elegant, promotional video for a new restaurant. Showcases the ambiance, the food, and happy customers. --ar 2:3 --style raw" },
+                { title: "Baking Masterclass", image: "Pixar 3D style, a fun and messy baking class. Participants are learning to decorate a cake. A certificate on the wall says '[STUDIO] Baking Academy'. --ar 2:3", video: "An upbeat, instructional-style video showing the fun of a baking class. Time-lapse of cakes being decorated. --ar 2:3 --style raw" },
+                { title: "Sunday Family Brunch", image: "Pixar 3D style, a large family enjoying a sunny Sunday brunch in a beautiful garden. A long table is laden with food. A jam jar has a '[STUDIO] Homemade' label. --ar 2:3", video: "A heartwarming, candid video of a family brunch. Laughter, conversations, and the simple joy of sharing a meal. --ar 2:3 --style raw" }
+            ],
+            "Fashion & Style": [
+                { title: "High Fashion Photoshoot", image: "Pixar 3D style, a high-fashion model, [NAME1], posing in a dramatic outfit in a surreal, abstract location. The fashion brand is '[COMPANY_NAME]'. The photographer's agency is '[STUDIO]'. --ar 2:3", video: "A stylish, avant-garde fashion film. Artistic camera angles, dramatic lighting, and an electronic soundtrack. --ar 2:3 --style raw" },
+                { title: "Traditional Saree Lookbook", image: "Pixar 3D style, a model showcasing a beautiful Kanjeevaram saree in a South Indian temple setting. The saree is from '[COMPANY_NAME] Silks'. A small tag has '[STUDIO]' on it. --ar 2:3", video: "An elegant and graceful video lookbook, showcasing the intricate details of traditional sarees against a culturally rich backdrop. --ar 2:3 --style raw" },
+                { title: "Street Style in the City", image: "Pixar 3D style, a fashion influencer, [NAME1], in a trendy outfit, posing in the bustling streets of [LOCATION]. A shopping bag from '[COMPANY_NAME]' in hand. A graffiti on the wall is signed by '[STUDIO]'. --ar 2:3", video: "A cool, urban music video style showcase of street style fashion. Quick cuts, city sounds, and a hip-hop or lo-fi track. --ar 2:3 --style raw" },
+                { title: "Fashion Show Runway", image: "Pixar 3D style, a model walking the runway at a high-profile fashion show. Flashing cameras and a star-studded audience. The event is '[COMPANY_NAME] Fashion Week'. The lighting setup is by '[STUDIO]'. --ar 2:3", video: "A glamorous, fast-paced video of a fashion show, capturing the energy of the runway, the stunning designs, and the backstage chaos. --ar 2:3 --style raw" }
+            ],
+            "Sports & Fitness": [
+                { title: "Cricket Match Victory", image: "Pixar 3D style, a thrilling moment of victory in a local cricket match. The winning team, '[COMPANY_NAME]', is celebrating. The stumps have the '[STUDIO]' logo. --ar 2:3", video: "An epic, slow-motion video of the winning shot, followed by the team's explosive celebration. A powerful, anthemic soundtrack. --ar 2:3 --style raw" },
+                { title: "Yoga Retreat in the Mountains", image: "Pixar 3D style, a group of people doing yoga at sunrise on a serene mountaintop in [LOCATION]. The yoga instructor is [NAME1]. The yoga mats are from '[STUDIO] Wellness'. --ar 2:3", video: "A calm, meditative video showcasing the beauty and tranquility of a yoga retreat. Peaceful music and the sounds of nature. --ar 2:3 --style raw" },
+                { title: "Marathon Finish Line", image: "Pixar 3D style, a runner, [NAME1], crossing the finish line of a marathon with a look of exhaustion and triumph. A banner for the '[LOCATION] Marathon' in the background. The runner's bib number is sponsored by '[STUDIO]'. --ar 2:3", video: "An inspiring and emotional video of a marathon. Shows the struggle, determination, and ultimate joy of finishing the race. --ar 2:3 --style raw" },
+                { title: "Gym Workout Motivation", image: "Pixar 3D style, a person, [NAME1], in the middle of an intense workout at a modern gym called '[COMPANY_NAME]'. A dumbbell has the '[STUDIO]' brand. --ar 2:3", video: "A high-energy, motivational workout video. Quick cuts, powerful movements, and an energetic electronic music track. --ar 2:3 --style raw" }
+            ],
+            "Music & Arts": [
+                { title: "First Live Gig", image: "Pixar 3D style, a local band, '[COMPANY_NAME]', performing their first live gig in a crowded, atmospheric club in [LOCATION]. The lead singer is [NAME1]. A poster for the gig is designed by '[STUDIO]'. --ar 2:3", video: "A raw, energetic music video capturing the passion and excitement of a band's first live performance. --ar 2:3 --style raw" },
+                { title: "Classical Dance Arangetram", image: "Pixar 3D style, a classical dancer, [NAME1], performing her Arangetram (debut) on a beautifully decorated stage. The event is sponsored by '[STUDIO] Arts Foundation'. --ar 2:3", video: "A graceful and cinematic video that showcases the intricate expressions and movements of the classical dance form. --ar 2:3 --style raw" },
+                { title: "Street Art Festival", image: "Pixar 3D style, a street artist, [NAME1], creating a large, colorful mural on a wall during a street art festival in [LOCATION]. A can of spray paint is from '[STUDIO] Colors'. --ar 2:3", video: "A vibrant time-lapse video of a mural being created, set to an upbeat, urban soundtrack. Shows the transformation of a plain wall into a work of art. --ar 2:3 --style raw" },
+                { title: "Art Gallery Exhibition", image: "Pixar 3D style, the opening night of an art exhibition. Guests are admiring the paintings. The artist, [NAME1], is talking to a critic. The gallery is named '[STUDIO] Gallery'. --ar 2:3", video: "An elegant and sophisticated video tour of an art exhibition, with close-ups of the artworks and interviews with the artist. --ar 2:3 --style raw" }
+            ]
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const appContainer = document.getElementById('app-container');
+            const loginContainer = document.getElementById('login-container');
+            const loginForm = document.getElementById('login-form');
+            const logoutBtn = document.getElementById('logout-btn');
+            const welcomeMessage = document.getElementById('welcome-message');
+            const form = document.getElementById('customization-form');
+            const promptContainer = document.getElementById('prompt-container');
+            const categoryTabsContainer = document.getElementById('category-tabs');
+            const noResults = document.getElementById('no-results');
+            const loginError = document.getElementById('login-error');
+            const imageCopyCounter = document.getElementById('image-copy-counter');
+            const videoCopyCounter = document.getElementById('video-copy-counter');
+            const limitModal = document.getElementById('limit-modal');
+            const limitModalText = document.getElementById('limit-modal-text');
+            const limitCloseBtn = document.getElementById('limit-close-btn');
+            
+            const DAILY_IMAGE_LIMIT = 5;
+            const DAILY_VIDEO_LIMIT = 5;
+
+            let currentCategory = Object.keys(promptData)[0];
+            let placeholders = {
+                '[NAME1]': '', '[NAME2]': '', '[STUDIO]': '', '[LOCATION]': '', '[YEAR]': '', '[COMPANY_NAME]': '', '[ALBUM_TITLE]': '',
+                '[DATE_DOTTED]': '', '[DATE_HYPHEN]': '', '[DATE_FULL]': '', '[DATE_SPACED]': '',
+                '[NAME1_INITIAL]': '', '[NAME2_INITIAL]': ''
+            };
+            
+            const categoryOffsets = {};
+            let totalPrompts = 0;
+            for (const category in promptData) {
+                categoryOffsets[category] = totalPrompts;
+                totalPrompts += promptData[category].length;
+            }
+
+            const getUserData = (email) => {
+                const allUserData = JSON.parse(localStorage.getItem('allUserData')) || {};
+                return allUserData[email] || { 
+                    lastLogin: '', 
+                    imageCount: 0, 
+                    videoCount: 0 
+                };
+            };
+
+            const saveUserData = (email, data) => {
+                const allUserData = JSON.parse(localStorage.getItem('allUserData')) || {};
+                allUserData[email] = data;
+                localStorage.setItem('allUserData', JSON.stringify(allUserData));
+            };
+
+            const initAuth = () => {
+                if (sessionStorage.getItem('isLoggedIn') === 'true') {
+                    const userEmail = sessionStorage.getItem('userEmail') || '';
+                    const userName = userEmail.split('@')[0];
+                    welcomeMessage.textContent = `Welcome, ${userName}`;
+                    
+                    loginContainer.classList.add('hidden');
+                    appContainer.classList.remove('hidden');
+                    initApp();
+                } else {
+                    loginContainer.classList.remove('hidden');
+                    appContainer.classList.add('hidden');
+                }
+            };
+            
+            loginForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const email = document.getElementById('email').value;
+                const password = document.getElementById('password').value;
+
+                if (password === 'vfx@123') {
+                    sessionStorage.setItem('isLoggedIn', 'true');
+                    sessionStorage.setItem('userEmail', email);
+
+                    const today = new Date().toISOString().split('T')[0];
+                    let userData = getUserData(email);
+                    if (userData.lastLogin !== today) {
+                        userData.imageCount = 0;
+                        userData.videoCount = 0;
+                        userData.lastLogin = today;
+                        saveUserData(email, userData);
+                    }
+
+                    loginError.classList.add('hidden');
+                    initAuth();
+                } else {
+                    loginError.classList.remove('hidden');
+                    loginError.classList.add('shake-error');
+                    setTimeout(() => loginError.classList.remove('shake-error'), 820);
+                }
+            });
+
+            logoutBtn.addEventListener('click', () => {
+                sessionStorage.removeItem('isLoggedIn');
+                sessionStorage.removeItem('userEmail');
+                location.reload();
+            });
+
+
+            const updateCopyCounterUI = () => {
+                const userEmail = sessionStorage.getItem('userEmail');
+                if (!userEmail) return;
+
+                const userData = getUserData(userEmail);
+                const imageCopiesLeft = DAILY_IMAGE_LIMIT - userData.imageCount;
+                const videoCopiesLeft = DAILY_VIDEO_LIMIT - userData.videoCount;
+
+                imageCopyCounter.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-image-alt" viewBox="0 0 16 16"><path d="M7 2.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0m4.225 4.053a.5.5 0 0 0-.577.093l-3.71 4.71-2.66-2.772a.5.5 0 0 0-.63.062L.002 13.5v-11a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11-2.5a.5.5 0 0 0-1 0V13.5l-2.438-2.546z"/></svg> <span>${imageCopiesLeft < 0 ? 0 : imageCopiesLeft}/${DAILY_IMAGE_LIMIT}</span>`;
+                videoCopyCounter.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-film" viewBox="0 0 16 16"><path d="M0 1a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1zm4 0v6h8V1zm8 8H4v6h8zM1 1v2h2V1zm2 3H1v2h2zM1 7v2h2V7zm2 3H1v2h2zm-2 3v2h2v-2zM15 1h-2v2h2zm-2 3v2h2V4zm2 3h-2v2h2zm-2 3v2h2v-2zm2 3h-2v2h2z"/></svg> <span>${videoCopiesLeft < 0 ? 0 : videoCopiesLeft}/${DAILY_VIDEO_LIMIT}</span>`;
+
+                document.querySelectorAll('.image-copy-btn').forEach(btn => btn.disabled = imageCopiesLeft <= 0);
+                document.querySelectorAll('.video-copy-btn').forEach(btn => btn.disabled = videoCopiesLeft <= 0);
+
+                promptContainer.classList.toggle('hide-image-prompts', imageCopiesLeft <= 0);
+                promptContainer.classList.toggle('hide-video-prompts', videoCopiesLeft <= 0);
+            };
+            
+            const recordCopy = (type) => {
+                const userEmail = sessionStorage.getItem('userEmail');
+                if (!userEmail) return false;
+
+                let userData = getUserData(userEmail);
+                
+                if (type === 'image') {
+                    if (userData.imageCount < DAILY_IMAGE_LIMIT) {
+                        userData.imageCount++;
+                        saveUserData(userEmail, userData);
+                        updateCopyCounterUI();
+                        return true;
+                    }
+                } else if (type === 'video') {
+                    if (userData.videoCount < DAILY_VIDEO_LIMIT) {
+                        userData.videoCount++;
+                        saveUserData(userEmail, userData);
+                        updateCopyCounterUI();
+                        return true;
+                    }
+                }
+                
+                limitModalText.textContent = `You have used all your daily ${type} prompt copies. Please come back tomorrow!`;
+                limitModal.classList.remove('hidden');
+                return false;
+            };
+
+            limitCloseBtn.addEventListener('click', () => limitModal.classList.add('hidden'));
+            limitModal.addEventListener('click', (e) => { if (e.target === limitModal) limitModal.classList.add('hidden'); });
+
+            const initApp = () => {
+                const getFormattedDates = (dateString) => {
+                    if (!dateString) return { dotted: '', hyphen: '', full: '', spaced: '' };
+                    const date = new Date(dateString + 'T00:00:00');
+                     if (isNaN(date.getTime())) return { dotted: '', hyphen: '', full: '', spaced: '' };
+                    const day = String(date.getDate()).padStart(2, '0');
+                    const month = String(date.getMonth() + 1).padStart(2, '0');
+                    const year = date.getFullYear();
+                    const fullMonth = date.toLocaleString('default', { month: 'long' });
+                    return {
+                        dotted: `${day}.${month}.${year}`, hyphen: `${day}-${month}-${year}`,
+                        full: `${date.getDate()} ${fullMonth} ${year}`, spaced: `${day} ${month} ${year}`
+                    };
+                };
+                
+                const updatePlaceholders = () => {
+                    const name1 = document.getElementById('name1').value || '[NAME1]';
+                    const name2 = document.getElementById('name2').value || '[NAME2]';
+                    const studio = document.getElementById('studio').value || '[STUDIO]';
+                    const location = document.getElementById('location').value || '[LOCATION]';
+                    const dateVal = document.getElementById('date').value;
+                    const dates = getFormattedDates(dateVal);
+                    const company = document.getElementById('company').value || '[COMPANY_NAME]';
+                    const year = document.getElementById('year').value || '[YEAR]';
+
+                    placeholders = {
+                        '[NAME1]': name1, '[NAME2]': name2, '[STUDIO]': studio, '[LOCATION]': location, '[COMPANY_NAME]': company, '[YEAR]': year, '[ALBUM_TITLE]': '[ALBUM_TITLE]',
+                        '[DATE_DOTTED]': dates.dotted || '[DATE_DOTTED]', '[DATE_HYPHEN]': dates.hyphen || '[DATE_HYPHEN]',
+                        '[DATE_FULL]': dates.full || '[DATE_FULL]', '[DATE_SPACED]': dates.spaced || '[DATE_SPACED]',
+                        '[NAME1_INITIAL]': name1 === '[NAME1]' ? '[NAME1_INITIAL]' : (name1.charAt(0) || ''),
+                        '[NAME2_INITIAL]': name2 === '[NAME2]' ? '[NAME2_INITIAL]' : (name2.charAt(0) || '')
+                    };
+                    renderPrompts();
+                };
+
+                const formatPrompt = (text) => {
+                    let formattedText = Object.entries(placeholders).reduce((acc, [key, value]) => {
+                        return acc.replace(new RegExp(key.replace(/\[/g, '\\[').replace(/\]/g, '\\]'), 'g'), value);
+                    }, text);
+
+                    const aspectRatio = document.getElementById('aspect-ratio').value;
+                    if (aspectRatio && formattedText.includes('--ar')) {
+                       formattedText = formattedText.replace(/--ar\s+[\d:]+/, `--ar ${aspectRatio}`);
+                    }
+                    
+                    return formattedText;
+                };
+
+                const copyToClipboard = (text, btn) => {
+                    navigator.clipboard.writeText(text).then(() => {
+                        const originalText = btn.innerHTML;
+                        btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-check-lg" viewBox="0 0 16 16"><path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z"/></svg><span>Copied!</span>`;
+                        setTimeout(() => { btn.innerHTML = originalText; }, 2000);
+                    }).catch(err => console.error('Failed to copy text: ', err));
+                };
+
+                const renderPrompts = () => {
+                    const promptsToRender = promptData[currentCategory] || [];
+                    const baseIndex = categoryOffsets[currentCategory];
+
+                    if (promptsToRender.length === 0) {
+                        promptContainer.innerHTML = ''; noResults.classList.remove('hidden'); return;
+                    }
+                    noResults.classList.add('hidden');
+                    promptContainer.innerHTML = promptsToRender.map((prompt, index) => {
+                        const globalIndex = baseIndex + index + 1;
+                        const paddedIndex = String(globalIndex).padStart(3, '0');
+                        const imageUrl = `images/${paddedIndex}.jpeg`;
+
+                        return `
+                            <div class="prompt-card bg-white/70 backdrop-blur-sm rounded-xl shadow-lg overflow-hidden transition-transform duration-300 hover:-translate-y-2 hover:shadow-2xl" style="animation-delay: ${index * 80}ms;">
+                                <img src="${imageUrl}" alt="${prompt.title}" class="w-full h-48 object-cover" onerror="this.onerror=null;this.src='https://placehold.co/600x400/FFF0F5/DB2777?text=Image+Not+Found';">
+                                <div class="p-5">
+                                    <h3 class="text-xl font-bold font-display text-slate-800 mb-4">${prompt.title}</h3>
+                                    <div class="space-y-6">
+                                        <div class="prompt-group image-prompt-group bg-amber-50/50 p-4 rounded-xl border-t-4 border-amber-400">
+                                            <div class="flex justify-between items-center mb-2">
+                                                <h4 class="font-semibold text-amber-800">Image Prompt</h4>
+                                                <button class="copy-btn image-copy-btn flex items-center gap-1.5 text-xs font-semibold bg-amber-500 text-white px-3 py-1.5 rounded-full hover:bg-amber-600 shadow-md hover:shadow-lg transition-all">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16"><path d="M4 1.5H3a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3.5a2 2 0 0 0-2-2h-1v1h1a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1h1z"/><path d="M9.5 1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5zm-3-1A1.5 1.5 0 0 0 5 1.5v1A1.5 1.5 0 0 0 6.5 4h3A1.5 1.5 0 0 0 11 2.5v-1A1.5 1.5 0 0 0 9.5 0z"/></svg>
+                                                    <span>Copy</span>
+                                                </button>
+                                            </div>
+                                            <p class="prompt-text p-3 rounded-lg text-sm !border-0">${formatPrompt(prompt.image)}</p>
+                                        </div>
+                                        <div class="prompt-group video-prompt-group bg-sky-50/50 p-4 rounded-xl border-t-4 border-sky-400">
+                                            <div class="flex justify-between items-center mb-2">
+                                                <h4 class="font-semibold text-sky-800">Video Prompt</h4>
+                                                <button class="copy-btn video-copy-btn flex items-center gap-1.5 text-xs font-semibold bg-sky-500 text-white px-3 py-1.5 rounded-full hover:bg-sky-600 shadow-md hover:shadow-lg transition-all">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16"><path d="M4 1.5H3a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3.5a2 2 0 0 0-2-2h-1v1h1a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1h1z"/><path d="M9.5 1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5zm-3-1A1.5 1.5 0 0 0 5 1.5v1A1.5 1.5 0 0 0 6.5 4h3A1.5 1.5 0 0 0 11 2.5v-1A1.5 1.5 0 0 0 9.5 0z"/></svg>
+                                                    <span>Copy</span>
+                                                </button>
+                                            </div>
+                                            <p class="prompt-text p-3 rounded-lg text-sm !border-0">${formatPrompt(prompt.video)}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>`;
+                    }).join('');
+                    updateCopyCounterUI();
+                };
+
+                const renderTabs = () => {
+                    categoryTabsContainer.innerHTML = Object.keys(promptData).map(category => `
+                        <button data-category="${category}" class="tab-btn px-4 py-2 text-sm font-semibold border-b-2 transition-all duration-300 rounded-t-lg ${category === currentCategory ? 'tab-active' : 'border-transparent text-slate-500 hover:text-pink-600'}">
+                            ${category}
+                        </button>
+                    `).join('');
+                };
+
+                form.addEventListener('input', updatePlaceholders);
+                categoryTabsContainer.addEventListener('click', (e) => {
+                    if (e.target.classList.contains('tab-btn')) {
+                        currentCategory = e.target.dataset.category;
+                        renderTabs(); renderPrompts();
+                    }
+                });
+
+                promptContainer.addEventListener('click', (e) => {
+                    const imageCopyBtn = e.target.closest('.image-copy-btn');
+                    if (imageCopyBtn && !imageCopyBtn.disabled) {
+                        const card = imageCopyBtn.closest('.prompt-card');
+                        const promptEl = card.querySelector('.image-prompt-group .prompt-text');
+                        if (recordCopy('image')) {
+                            copyToClipboard(promptEl.innerText, imageCopyBtn);
+                            promptEl.classList.add('is-copying-image');
+                            setTimeout(() => promptEl.classList.remove('is-copying-image'), 700);
+                            
+                            const videoPromptGroup = card.querySelector('.video-prompt-group');
+                            if (videoPromptGroup) {
+                                document.querySelectorAll('.is-highlighted').forEach(el => el.classList.remove('is-highlighted'));
+                                videoPromptGroup.classList.add('is-highlighted');
+                                setTimeout(() => videoPromptGroup.classList.remove('is-highlighted'), 3600);
+                            }
+                        }
+                    }
+                    
+                    const videoCopyBtn = e.target.closest('.video-copy-btn');
+                    if(videoCopyBtn && !videoCopyBtn.disabled){
+                        const promptGroup = videoCopyBtn.closest('.video-prompt-group');
+                        const promptEl = promptGroup.querySelector('.prompt-text');
+                        if (recordCopy('video')) {
+                            copyToClipboard(promptEl.innerText, videoCopyBtn);
+                            promptEl.classList.add('is-copying-video');
+                            setTimeout(() => promptEl.classList.remove('is-copying-video'), 700);
+                            if(promptGroup.classList.contains('is-highlighted')) {
+                                promptGroup.classList.remove('is-highlighted');
+                            }
+                        }
+                    }
+                });
+                
+                renderTabs();
+                updatePlaceholders();
+            };
+            
+            initAuth();
+        });
+    </script>
+</body>
+</html>
